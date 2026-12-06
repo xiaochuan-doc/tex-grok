@@ -13,5 +13,7 @@ dependencies = [
     "datasets",
     "pillow",
     "tqdm",
-    "einops"
+    "einops",
+    "numpy",
+    "tokenizers"
 ]
