@@ -42,7 +42,7 @@ class Config:
     # ========== 训练 ==========
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    batch_size = 64
+    batch_size = 128
     num_workers = 4
 
     lr = 3e-4
