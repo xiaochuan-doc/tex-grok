@@ -1,12 +1,11 @@
-
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
 """
-构建 LaTeX 公式 BPE Tokenizer。
+从 config.py 指定的 Hugging Face 数据集构建 LaTeX Tokenizer。
 
-所有配置统一从 config.py 读取。
-不使用 argparse，不接收命令行参数。
+所有配置均来自 config.py。
+不使用 argparse，不读取命令行参数。
 """
 
 from pathlib import Path
@@ -15,93 +14,70 @@ from datasets import load_dataset
 from tqdm.auto import tqdm
 
 from config import Config
-from latex_tokenizer import train_tokenizer_from_iterator
+from latex_tokenizer import (
+    collect_latex_commands,
+    train_tokenizer_from_iterator,
+)
 
-
-# ============================================================
-# 配置
-# ============================================================
 
 cfg = Config()
 
-DATASET_SPLIT = "train"
-FORMULA_COLUMN = "latex_formula"
-
-
-# ============================================================
-# 主函数
-# ============================================================
 
 def main():
+    print("=" * 72)
+    print("Build LaTeX Tokenizer")
+    print("=" * 72)
 
-    print("=" * 60)
-    print("Building LaTeX Tokenizer")
-    print("=" * 60)
-
-    # --------------------------------------------------------
-    # 1. 读取配置
-    # --------------------------------------------------------
-
-    dataset_name = cfg.dataset_name
-    max_samples = cfg.max_samples
-
-    output_path = Path(cfg.tokenizer_path)
-    vocab_size = cfg.tokenizer_vocab_size
-    min_frequency = cfg.tokenizer_min_frequency
-
-    print(f"[Dataset]       {dataset_name}")
-    print(f"[Split]         {DATASET_SPLIT}")
-    print(f"[Formula column] {FORMULA_COLUMN}")
-    print(f"[Max samples]   {max_samples}")
-    print(f"[Vocab size]    {vocab_size}")
-    print(f"[Min frequency] {min_frequency}")
-    print(f"[Output]        {output_path}")
+    print(f"[Dataset] {cfg.dataset_name}")
+    print(f"[Split] {cfg.dataset_split}")
+    print(f"[Formula column] {cfg.formula_column}")
+    print(f"[Max samples] {cfg.max_samples}")
+    print(f"[Vocab size target] {cfg.tokenizer_vocab_size}")
+    print(f"[Min frequency] {cfg.tokenizer_min_frequency}")
+    print(f"[Output] {cfg.tokenizer_path}")
 
     # --------------------------------------------------------
-    # 2. 加载数据集
+    # 1. 加载数据集
     # --------------------------------------------------------
 
-    print("\n[1/3] Loading dataset...")
+    print("\n[1/4] Loading dataset...")
 
     ds = load_dataset(
-        dataset_name,
-        split=DATASET_SPLIT,
+        cfg.dataset_name,
+        split=cfg.dataset_split,
     )
 
-    if FORMULA_COLUMN not in ds.column_names:
+    if cfg.formula_column not in ds.column_names:
         raise KeyError(
-            f"数据集中不存在字段 {FORMULA_COLUMN!r}，"
+            f"数据集不存在字段 {cfg.formula_column!r}；"
             f"实际字段：{ds.column_names}"
         )
 
-    # 只保留公式字段，避免加载图片数据。
-    ds = ds.select_columns([FORMULA_COLUMN])
+    # 只保留公式列，避免读取/解码图片。
+    ds = ds.select_columns([cfg.formula_column])
 
-    # 根据 config.py 中的 max_samples 限制样本数量。
-    if max_samples is not None:
-        if max_samples <= 0:
+    if cfg.max_samples is not None:
+        if cfg.max_samples <= 0:
             raise ValueError("cfg.max_samples 必须为正整数或 None")
 
         ds = ds.select(
-            range(min(max_samples, len(ds)))
+            range(min(cfg.max_samples, len(ds)))
         )
 
-    print(f"[Dataset] Loaded {len(ds)} formulas")
+    print(f"[Dataset] {len(ds)} formulas")
 
     # --------------------------------------------------------
-    # 3. 构造公式迭代器
+    # 2. 公式迭代器
     # --------------------------------------------------------
 
-    def formula_iterator():
-
-        for item in tqdm(
+    def formula_iterator(description):
+        for row in tqdm(
             ds,
             total=len(ds),
-            desc="Reading formulas",
+            desc=description,
             unit="formula",
         ):
-
-            formula = item[FORMULA_COLUMN]
+            formula = row[cfg.formula_column]
 
             if formula is None:
                 continue
@@ -109,39 +85,50 @@ def main():
             if not isinstance(formula, str):
                 formula = str(formula)
 
-            if not formula.strip():
-                continue
+            if formula.strip():
+                # 不清洗、不压缩空格、不改写 LaTeX。
+                yield formula
 
-            # 保留原始公式，不进行正则替换、
-            # 空白压缩或 LaTeX 命令归一化。
-            yield formula
+    # --------------------------------------------------------
+    # 3. 收集完整 LaTeX 命令
+    # --------------------------------------------------------
+
+    print("\n[2/4] Collecting LaTeX commands...")
+
+    commands = collect_latex_commands(
+        formula_iterator("Collecting commands")
+    )
+
+    print(f"[Commands] Found {len(commands)} unique commands")
+
+    for command in commands[:30]:
+        print(f"  {command}")
+
+    if len(commands) > 30:
+        print(f"  ... and {len(commands) - 30} more")
 
     # --------------------------------------------------------
     # 4. 训练 Tokenizer
     # --------------------------------------------------------
 
-    print("\n[2/3] Training tokenizer...")
+    print("\n[3/4] Training BPE tokenizer...")
 
+    output_path = Path(cfg.tokenizer_path)
     output_path.parent.mkdir(
         parents=True,
         exist_ok=True,
     )
 
     train_tokenizer_from_iterator(
-        formulas=formula_iterator(),
+        formulas=formula_iterator("Training tokenizer"),
         output_file=output_path,
-        vocab_size=vocab_size,
-        min_frequency=min_frequency,
+        vocab_size=cfg.tokenizer_vocab_size,
+        min_frequency=cfg.tokenizer_min_frequency,
+        commands=commands,
     )
 
-    # --------------------------------------------------------
-    # 5. 完成
-    # --------------------------------------------------------
-
-    print("\n[3/3] Finished.")
-
+    print("\n[4/4] Completed.")
     print(f"[Tokenizer] {output_path.resolve()}")
-    print("[Done] Tokenizer training completed.")
 
 
 if __name__ == "__main__":
