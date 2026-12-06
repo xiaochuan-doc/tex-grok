@@ -98,7 +98,7 @@ def _make_tokenizer():
     # use_regex=False 很重要：它不会再次把已经隔离的 \\frac 拆成 \\ 和 frac。
     command_split = pre_tokenizers.Split(
         Regex(r"\\[A-Za-z]+|\\."),
-        behavior="Isolated",
+        behavior="isolated",
     )
     byte_level = pre_tokenizers.ByteLevel(
         add_prefix_space=False,
