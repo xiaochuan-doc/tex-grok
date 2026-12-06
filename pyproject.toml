@@ -15,5 +15,6 @@ dependencies = [
     "tqdm",
     "einops",
     "numpy",
-    "tokenizers"
+    "tokenizers",
+    "transformers"
 ]
