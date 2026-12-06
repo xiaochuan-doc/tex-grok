@@ -128,7 +128,7 @@ def create_tokenizer():
 
     tokenizer.pre_tokenizer = pre_tokenizers.Sequence([
         pre_tokenizers.Split(
-            pattern=pre_tokenizers.Regex(
+            pattern=tokenizers.Regex(
                 r"""\\[a-zA-Z@]+|\\[^a-zA-Z@]|[^\s]"""
             ),
             behavior="isolated",
