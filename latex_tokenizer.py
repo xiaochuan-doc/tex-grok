@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from tokenizers import Tokenizer, models, trainers
+from tokenizers import Tokenizer, models, trainers, Regex
 from tokenizers import pre_tokenizers, decoders, normalizers
 
 
@@ -128,7 +128,7 @@ def create_tokenizer():
 
     tokenizer.pre_tokenizer = pre_tokenizers.Sequence([
         pre_tokenizers.Split(
-            pattern=tokenizers.Regex(
+            pattern=Regex(
                 r"""\\[a-zA-Z@]+|\\[^a-zA-Z@]|[^\s]"""
             ),
             behavior="isolated",
