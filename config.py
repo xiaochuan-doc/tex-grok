@@ -5,12 +5,13 @@ import torch
 class Config:
 
     # ========== 数据 ==========
-    dataset_name = "xiaochuan-dev/tex-formulas"
+    dataset_name = "xiaochuan-dev/tex-formulas"  # 改成你新上传的数据集名字
     dataset_split = "train"
     formula_column = "latex_formula"
     max_samples = None
 
-    image_size = 512
+    # 新数据集固定尺寸
+    image_size = (64, 256)          # (height, width)
     max_seq_len = 256
 
     # ========== Tokenizer ==========
@@ -20,12 +21,11 @@ class Config:
         "tokenizer.json",
     )
 
-    # 最终词表大小目标，包含 [PAD]/[BOS]/[EOS] 和独立 LaTeX 命令 Token。
     tokenizer_vocab_size = 8192
     tokenizer_min_frequency = 2
 
     # ========== 模型尺寸 ==========
-    patch_size = 16
+    patch_size = 8                  # 64 / 8 = 8，比较合适
     encoder_embed_dim = 256
     encoder_depth_local = 4
     encoder_depth_global = 4
@@ -43,7 +43,7 @@ class Config:
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     batch_size = 128
-    num_workers = 2
+    num_workers = 4
 
     lr = 3e-4
     weight_decay = 0.05

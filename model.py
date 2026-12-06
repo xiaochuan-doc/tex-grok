@@ -97,12 +97,20 @@ class TransformerBlock(nn.Module):
 class PatchEmbed(nn.Module):
     def __init__(
         self,
-        img_size=512,
-        patch_size=16,
-        in_chans=3,
+        img_size=(64, 256),      # 支持 tuple
+        patch_size=8,
+        in_chans=1,              # 灰度图
         embed_dim=256,
     ):
         super().__init__()
+
+        if isinstance(img_size, int):
+            img_size = (img_size, img_size)
+
+        self.img_size = img_size
+        self.patch_size = patch_size
+        self.grid_size = (img_size[0] // patch_size, img_size[1] // patch_size)
+        self.num_patches = self.grid_size[0] * self.grid_size[1]
 
         self.proj = nn.Conv2d(
             in_chans,
@@ -111,12 +119,10 @@ class PatchEmbed(nn.Module):
             stride=patch_size,
         )
 
-        self.num_patches = (img_size // patch_size) ** 2
-
     def forward(self, x):
-        x = self.proj(x)
-        x = x.flatten(2).transpose(1, 2)
-
+        # x: [B, 1, H, W]
+        x = self.proj(x)                    # [B, C, H', W']
+        x = x.flatten(2).transpose(1, 2)    # [B, N, C]
         return x
 
 
@@ -163,19 +169,19 @@ class DeepEncoder(nn.Module):
     def __init__(self):
         super().__init__()
 
+        img_size = cfg.image_size
+        if isinstance(img_size, int):
+            img_size = (img_size, img_size)
+
         self.patch_embed = PatchEmbed(
-            cfg.image_size,
-            cfg.patch_size,
-            3,
-            cfg.encoder_embed_dim,
+            img_size=img_size,
+            patch_size=cfg.patch_size,
+            in_chans=1,                     # 灰度
+            embed_dim=cfg.encoder_embed_dim,
         )
 
         self.pos_embed = nn.Parameter(
-            torch.zeros(
-                1,
-                self.patch_embed.num_patches,
-                cfg.encoder_embed_dim,
-            )
+            torch.zeros(1, self.patch_embed.num_patches, cfg.encoder_embed_dim)
         )
 
         self.local_blocks = nn.ModuleList([
@@ -202,22 +208,23 @@ class DeepEncoder(nn.Module):
         ])
 
         self.norm = nn.LayerNorm(self.compressor.out_dim)
-
         self.out_dim = self.compressor.out_dim
 
-        h = w = cfg.image_size // cfg.patch_size
-
+        # 压缩后的 token 数
+        h = img_size[0] // cfg.patch_size
+        w = img_size[1] // cfg.patch_size
         self.num_tokens_after_compress = (h // 4) * (w // 4)
 
     def forward(self, x):
         x = self.patch_embed(x)
-
         x = x + self.pos_embed
 
         for blk in self.local_blocks:
             x = blk(x)
 
-        h = w = int(math.sqrt(x.shape[1]))
+        # 正确计算当前特征图高宽（支持矩形）
+        h = self.patch_embed.grid_size[0]
+        w = self.patch_embed.grid_size[1]
 
         x = self.compressor(x, h, w)
 
@@ -225,9 +232,7 @@ class DeepEncoder(nn.Module):
             x = blk(x)
 
         x = self.norm(x)
-
         return x
-
 
 class Decoder(nn.Module):
     def __init__(self, encoder_out_dim, vocab_size):
