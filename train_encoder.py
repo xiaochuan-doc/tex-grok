@@ -1,6 +1,3 @@
-
-# train_encoder.py
-
 import os
 
 import torch
@@ -23,6 +20,12 @@ def train():
 
     device = torch.device(cfg.device)
 
+    # 自动检测可用 GPU 数量
+    n_gpus = torch.cuda.device_count() if torch.cuda.is_available() else 0
+    use_dp = n_gpus >= 2
+
+    print(f"Detected {n_gpus} GPU(s). Using DataParallel: {use_dp}")
+
     train_ds = FormulaDataset(
         split="train",
         max_samples=cfg.max_samples,
@@ -39,6 +42,11 @@ def train():
 
     model = FormulaOCR().to(device)
     model.count_parameters()
+
+    # 如果有多张卡，使用 DataParallel
+    if use_dp:
+        model = nn.DataParallel(model)
+        print(f"Model wrapped with DataParallel on {n_gpus} GPUs")
 
     special = get_special_ids()
 
@@ -107,13 +115,17 @@ def train():
         if avg_loss < best_loss:
             best_loss = avg_loss
 
+            # 保存时注意处理 DataParallel 的情况
+            # 如果使用了 DP，model.module 才是真正的模型
+            model_to_save = model.module if use_dp else model
+
             torch.save(
                 {
                     "epoch": epoch,
-                    "model": model.state_dict(),
+                    "model": model_to_save.state_dict(),
                     "optimizer": optimizer.state_dict(),
                     "loss": avg_loss,
-                    "vocab_size": model.vocab_size,
+                    "vocab_size": model_to_save.vocab_size,
                 },
                 cfg.encoder_save_path,
             )
