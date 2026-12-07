@@ -130,7 +130,7 @@ def evaluate_generation(model, dataset, device, autocast, n=200, batch_size=16):
 
 
 _ARCH_KEYS = [
-    "image_size", "patch_size", "sam_embed_dim", "sam_depth", "sam_heads", "sam_window", "sam_global_attn_indexes",
+    "image_size", "in_channels", "patch_size", "sam_embed_dim", "sam_depth", "sam_heads", "sam_window", "sam_global_attn_indexes",
     "sam_out_chans", "sam_downsample_channels", "clip_layers", "clip_heads", "clip_ffn", "hidden_size",
 ]
 _ARCH_KEYS_FULL = _ARCH_KEYS + [

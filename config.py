@@ -18,6 +18,7 @@ class Config:
     strip_spaces = True                              # 删除 latex_formula 里的全部空白字符
 
     image_size = (64, 256)                           # (H, W), 必须和 image_bytes 的实际尺寸一致
+    in_channels = 1                                  # 强制灰度图, 单通道输入 (官方是 3 通道 RGB)
     max_seq_len = 256                                # 文本部分上限 (含 BOS/EOS), 超长样本加载时丢弃
 
     # ========== Tokenizer ==========

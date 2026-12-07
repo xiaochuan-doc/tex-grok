@@ -8,6 +8,8 @@ deepencoder.py —— DeepEncoder: SAM ViT-B 式编码器 + CLIP-L 式编码器 
   * MlpProjector    : projector_type="linear", 输入 = [CLIP 输出, SAM 特征] 在通道维拼接
 
 只在规模上缩小: 层数 / 宽度 / 头数 / 通道数全部来自 config。
+输入通道数可配置 (官方固定 3 通道 RGB; 这里灰度图直接用 1 通道, SAM 的 patch_embed 和 CLIP 里不参与计算的
+patch_embedding 都按 in_channels 建立)。
 仅有的两处"为非正方形图片做的泛化" (官方假设正方形输入, 其余逻辑不变):
   1. SAM 的绝对位置编码按 (h, w) 双三次插值, 不再假设 h == w
   2. CLIP 的位置编码长度按实际 token 网格 (th * tw) 建立, 官方是 (image_size/patch)^2
@@ -186,11 +188,11 @@ class NoTPTransformer(nn.Module):
 
 
 class VitModel(nn.Module):
-    def __init__(self, cfg, freeze_embed=False, freeze_pre_norm=False, num_patches=None) -> None:
+    def __init__(self, cfg, freeze_embed=False, freeze_pre_norm=False, num_patches=None, num_channels=3) -> None:
         super().__init__()
         self.embeddings = CLIPVisionEmbeddings(
             hidden_size=cfg.hidden_size, image_size=cfg.image_size, patch_size=cfg.patch_size,
-            num_patches=num_patches,
+            num_channels=num_channels, num_patches=num_patches,
         )
         if freeze_embed:
             for _, param in self.embeddings.named_parameters():
@@ -213,7 +215,7 @@ class VitModel(nn.Module):
         return self.transformer(hidden_states)
 
 
-def build_clip(hidden_size, num_layers, num_heads, ffn_hidden_size, num_patches):
+def build_clip(hidden_size, num_layers, num_heads, ffn_hidden_size, num_patches, num_channels=3):
     """官方 build_clip_l(): hidden 1024 / 24 层 / 16 头 / ffn 4096。这里的数值来自 config。"""
     cfg = AttrDict(
         num_layers=num_layers, hidden_size=hidden_size, num_heads=num_heads, num_attention_heads=num_heads,
@@ -223,7 +225,8 @@ def build_clip(hidden_size, num_layers, num_heads, ffn_hidden_size, num_patches)
         layernorm_epsilon=1e-5, pre_layernorm_epsilon=1e-5,
         image_size=224, patch_size=14, recompute_list=[],
     )
-    return VitModel(cfg=cfg, freeze_embed=False, freeze_pre_norm=False, num_patches=num_patches)
+    return VitModel(cfg=cfg, freeze_embed=False, freeze_pre_norm=False, num_patches=num_patches,
+                    num_channels=num_channels)
 
 
 # =========================================================================== #
@@ -464,10 +467,10 @@ class PatchEmbed(nn.Module):
 
 
 def build_sam_vit(img_size, patch_size, embed_dim, depth, num_heads, global_attn_indexes,
-                  window_size, out_chans, downsample_channels):
+                  window_size, out_chans, downsample_channels, in_chans=3):
     """官方 build_sam_vit_b(): 768 宽 / 12 层 / 12 头 / 全局层 [2,5,8,11] / window 14 / out_chans 256 / (512,1024)。"""
     return ImageEncoderViT(
-        depth=depth, embed_dim=embed_dim, img_size=img_size, mlp_ratio=4,
+        depth=depth, embed_dim=embed_dim, img_size=img_size, mlp_ratio=4, in_chans=in_chans,
         norm_layer=partial(torch.nn.LayerNorm, eps=1e-6),
         num_heads=num_heads, patch_size=patch_size, qkv_bias=True, use_rel_pos=True,
         global_attn_indexes=list(global_attn_indexes), window_size=window_size, out_chans=out_chans,

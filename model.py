@@ -52,11 +52,11 @@ class DeepseekOCRModel(DeepseekV2Model):
             img_size=tuple(cfg.image_size), patch_size=cfg.patch_size, embed_dim=cfg.sam_embed_dim,
             depth=cfg.sam_depth, num_heads=cfg.sam_heads, global_attn_indexes=cfg.sam_global_attn_indexes,
             window_size=cfg.sam_window, out_chans=cfg.sam_out_chans,
-            downsample_channels=cfg.sam_downsample_channels,
+            downsample_channels=cfg.sam_downsample_channels, in_chans=cfg.in_channels,
         )
         self.vision_model = build_clip(
             hidden_size=clip_width, num_layers=cfg.clip_layers, num_heads=cfg.clip_heads,
-            ffn_hidden_size=cfg.clip_ffn, num_patches=th * tw,
+            ffn_hidden_size=cfg.clip_ffn, num_patches=th * tw, num_channels=cfg.in_channels,
         )
         self.projector = MlpProjector(AttrDict(
             projector_type="linear", input_dim=2 * clip_width, n_embed=config.hidden_size))
@@ -72,9 +72,10 @@ class DeepseekOCRModel(DeepseekV2Model):
         nn.init.normal_(self.vision_model.embeddings.class_embedding, std=0.02)
 
     def encode_images(self, images):
-        """images: (B, 1 or 3, H, W) -> (B, N, hidden), N = th*(tw+1)+1"""
-        if images.size(1) == 1:
-            images = images.expand(-1, 3, -1, -1)              # 灰度图复制成 3 通道, SAM 结构保持官方的 3 通道输入
+        """images: (B, in_channels, H, W) -> (B, N, hidden), N = th*(tw+1)+1"""
+        if images.dim() != 4 or images.size(1) != cfg.in_channels:
+            raise ValueError(f"模型输入应为 (B, {cfg.in_channels}, H, W) 的灰度图, 实际 {tuple(images.shape)}; "
+                             f"彩色图请先转成灰度 (config.in_channels={cfg.in_channels})")
         f1 = self.sam_model(images)                            # (B, C, th, tw)
         f2 = self.vision_model(images, f1)                     # (B, 1 + th*tw, C)   CLIP 吃 SAM 特征
         feats = torch.cat((f2[:, 1:], f1.flatten(2).permute(0, 2, 1)), dim=-1)     # (B, th*tw, 2C)
