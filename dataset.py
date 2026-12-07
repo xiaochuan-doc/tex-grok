@@ -9,6 +9,7 @@ import torch
 from PIL import Image
 from torch.utils.data import Dataset
 
+import dist_utils
 from config import Config
 from latex_tokenizer import LatexTokenizer
 
@@ -82,7 +83,7 @@ class FormulaDataset(Dataset):
         if ds is None:
             from datasets import load_dataset                      # 延迟导入
 
-            print(f"Loading dataset: {cfg.dataset_name}")
+            dist_utils.log(f"Loading dataset: {cfg.dataset_name}")
             args = (cfg.dataset_name, cfg.dataset_config) if cfg.dataset_config else (cfg.dataset_name,)
             ds = load_dataset(*args, split=cfg.dataset_split)
 
@@ -93,8 +94,8 @@ class FormulaDataset(Dataset):
         self.img_h, self.img_w = cfg.image_size
 
         tok = get_tokenizer()
-        print(f"Tokenizer vocab: {tok.vocab_size} (+1 <image>)   image: {self.img_h}x{self.img_w} gray   "
-              f"image tokens per sample: {cfg.n_image_tokens()}")
+        dist_utils.log(f"Tokenizer vocab: {tok.vocab_size} (+1 <image>)   image: {self.img_h}x{self.img_w} gray   "
+                       f"image tokens per sample: {cfg.n_image_tokens()}")
 
         self.texts = [clean_latex(t) for t in ds[cfg.formula_column]]
         enc = tok.tokenizer.encode_batch(self.texts, add_special_tokens=False)
@@ -106,7 +107,7 @@ class FormulaDataset(Dataset):
         perm = np.random.RandomState(cfg.seed).permutation(keep)
         n_val = min(int(cfg.val_size), max(1, len(perm) // 10))
         self.indices = perm[:n_val] if split == "val" else perm[n_val:]
-        print(f"[{split}] {len(self.indices)} samples (丢弃过长/空公式 {len(self.texts) - len(keep)} 条)")
+        dist_utils.log(f"[{split}] {len(self.indices)} samples (丢弃过长/空公式 {len(self.texts) - len(keep)} 条)")
 
     def __len__(self):
         return len(self.indices)

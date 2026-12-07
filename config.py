@@ -59,7 +59,9 @@ class Config:
 
     # ========== 训练 ==========
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    batch_size = 128
+    multi_gpu = True                                 # 检测到多张 GPU 时自动用 torchrun 启动 (DDP 数据并行)
+    num_gpus = None                                  # None = 用全部可见 GPU; 也可以写 2 只用前两张
+    batch_size = 128                                 # 注意: 这是【每张卡】的 batch, 全局 batch = batch_size x 卡数
     num_workers = 4
     weight_decay = 0.05
     grad_clip = 1.0

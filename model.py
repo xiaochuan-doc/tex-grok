@@ -170,6 +170,17 @@ class DeepseekOCRForCausalLM(nn.Module):
                   f"lm_head {n(self.lm_head) / 1e6:.2f}M (vocab={self.vocab_size})")
         return total
 
+    def active_params_per_token(self):
+        """MoE 每个 token 只激活 top-k 个路由专家: 激活参数 = 总参数 - 未被选中的路由专家参数。"""
+        total = sum(p.numel() for p in self.parameters())
+        inactive = 0
+        for layer in self.model.layers:
+            mlp = layer.mlp
+            if hasattr(mlp, "experts"):
+                per_expert = sum(p.numel() for p in mlp.experts[0].parameters())
+                inactive += per_expert * (len(mlp.experts) - mlp.num_experts_per_tok)
+        return total - inactive
+
     def assert_param_budget(self):
         total = sum(p.numel() for p in self.parameters())
         if total > cfg.max_params:
